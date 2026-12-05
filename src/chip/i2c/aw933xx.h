@@ -132,7 +132,7 @@ class Aw933xx final : public I2cChipBase {
    * @brief 软件复位并等待初始化完成，复位后需重新配置采样和算法。
    * @return 操作成功返回 true，参数无效或通信失败返回 false。
    */
-  bool SoftwareReset();
+  bool SoftwareReset(uint32_t timeout_ms = kInitializationTimeoutMs);
 
   /**
    * @brief 读取芯片标识。
@@ -374,7 +374,7 @@ class Aw933xx final : public I2cChipBase {
   static constexpr int16_t kDefaultI2cAddress = 0x12;
   static constexpr int32_t kDefaultI2cFrequencyHz = 400000;
 
-  static constexpr uint32_t kInitializationTimeoutMs = 10000;
+  static constexpr uint32_t kInitializationTimeoutMs = 2000;
   static constexpr uint32_t kInitializationPollIntervalMs = 10;
 
   static constexpr uint16_t kChannelStride = 0xB8;
@@ -429,10 +429,10 @@ class Aw933xx final : public I2cChipBase {
   bool UpdateRegister(uint16_t address, uint32_t mask, uint32_t value);
 
   /**
-   * @brief 轮询初始化中断，轮询延时累计上限为 10 秒，不含 I2C 事务耗时。
+   * @brief 轮询初始化中断，默认轮询延时累计上限为 2 秒，不含 I2C 事务耗时。
    * @return 初始化完成返回 true，通信失败或超时返回 false。
    */
-  bool WaitForInitialization();
+  bool WaitForInitialization(uint32_t timeout_ms = kInitializationTimeoutMs);
 
   /**
    * @brief 分包写入固件区域，可将剩余空间填充为 0xFF。

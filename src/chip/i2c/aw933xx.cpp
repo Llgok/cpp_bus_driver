@@ -90,8 +90,13 @@ bool Aw933xx::Init(int32_t freq_hz) {
   LogMessage(LogLevel::kInfo, __FILE__, __LINE__,
       "Get aw933xx chip id success (id: %#lX)\n",
       static_cast<unsigned long>(chip_id));
-  if (!SoftwareReset() || !LoadFirmware() ||
-      !SetOperatingMode(OperatingMode::kSleep) ||
+  constexpr uint32_t kPreFirmwareResetTimeoutMs = 300;
+  if (!SoftwareReset(kPreFirmwareResetTimeoutMs)) {
+    LogMessage(LogLevel::kWarning, __FILE__, __LINE__,
+        "AW933xx Init: initial reset timed out, waking clock and reloading firmware\n");
+    UpdateRegister(static_cast<uint16_t>(Register::kClockControl), 1, 1);
+  }
+  if (!LoadFirmware() || !SetOperatingMode(OperatingMode::kSleep) ||
       !ApplySettings(kDefaultSettings,
           sizeof(kDefaultSettings) / sizeof(kDefaultSettings[0])) ||
       !ConfigureScan(0) || !SetInterruptMask(0)) {
@@ -121,13 +126,13 @@ bool Aw933xx::Deinit(bool delete_bus) {
   return stopped && released;
 }
 
-bool Aw933xx::SoftwareReset() {
+bool Aw933xx::SoftwareReset(uint32_t timeout_ms) {
   if (!WriteRegister(static_cast<uint16_t>(Register::kReset), 0)) {
     return false;
   }
   operating_mode_ = OperatingMode::kActive;
   DelayMs(30);
-  return WaitForInitialization();
+  return WaitForInitialization(timeout_ms);
 }
 
 uint32_t Aw933xx::GetChipId() {
@@ -661,7 +666,8 @@ bool Aw933xx::LoadFirmware(const uint8_t* image, size_t size) {
     return false;
   }
   // 对应官方 MCU loader；第一段固定下载到 0x2000，不使用头中的 MCU 地址。
-  if (!WriteRegister(
+  if (!UpdateRegister(static_cast<uint16_t>(Register::kClockControl), 1, 1) ||
+      !WriteRegister(
           static_cast<uint16_t>(Register::kPeripheralAccess), 0x3C00D11F) ||
       !WriteRegister(static_cast<uint16_t>(Register::kRamPower), 0x21660000) ||
       !WriteRegister(
@@ -720,10 +726,9 @@ bool Aw933xx::UpdateRegister(uint16_t address, uint32_t mask, uint32_t value) {
          WriteRegister(address, (current & ~mask) | (value & mask));
 }
 
-bool Aw933xx::WaitForInitialization() {
+bool Aw933xx::WaitForInitialization(uint32_t timeout_ms) {
   uint32_t source = 0;
-  for (uint32_t elapsed_ms = 0; elapsed_ms < kInitializationTimeoutMs;
-      elapsed_ms += kInitializationPollIntervalMs) {
+  for (uint32_t remaining_ms = timeout_ms; remaining_ms > 0;) {
     if (!ReadRegister(
             static_cast<uint16_t>(Register::kInterruptSource), &source)) {
       return false;
@@ -731,12 +736,15 @@ bool Aw933xx::WaitForInitialization() {
     if ((source & 1) != 0) {
       return true;
     }
-    DelayMs(kInitializationPollIntervalMs);
+    const uint32_t delay_ms =
+        std::min(remaining_ms, kInitializationPollIntervalMs);
+    DelayMs(delay_ms);
+    remaining_ms -= delay_ms;
   }
   LogMessage(LogLevel::kError, __FILE__, __LINE__,
       "AW933xx initialization timed out (poll delay: %lu ms, last IRQ "
       "source: 0x%08lX)\n",
-      static_cast<unsigned long>(kInitializationTimeoutMs),
+      static_cast<unsigned long>(timeout_ms),
       static_cast<unsigned long>(source));
   return false;
 }
