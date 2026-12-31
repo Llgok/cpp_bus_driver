@@ -39,17 +39,17 @@
 ## 示例
 
 ```text
-feat: integrate RX8130CE into T-Display-P4-Air
+feat: add RTC power-loss detection support
 
-- Initialize RX8130CE on the shared I2C bus
-- Enable VBAT power switching and configure RTC charging
-- Track RX8130CE initialization status
+- Read the voltage-low flag during initialization
+- Expose a helper to report whether the time may be invalid
+- Log a warning when clock state needs recovery
 ```
 
 带可选范围的标题示例：
 
 ```text
-feat(rtc): integrate RX8130CE into T-Display-P4-Air
+feat(rtc): add power-loss detection support
 ```
 
 示例仅用于展示格式，提交时应按实际改动填写。
